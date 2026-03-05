@@ -16,3 +16,5 @@ We handteren als team de volgende code conventies
 - Comments bij elk stukje code zodat we zien wat dat stukje code doet
 - De code wordt in het Engels geschreven
 - Boven in het bestand van de code worden de pinout variabelen neergezet
+## Licentie
+We hebben voor de EULA licentie gekozen, want de klant mag de code niet aanpassen aangezien dit voor ongelukken kan zorgen als dit toegepast gaat worden op grote schaal met echte zelfrijde shuttlebussen.
