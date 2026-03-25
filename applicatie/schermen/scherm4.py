@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
     QTextEdit,
     QFrame,
     QSizePolicy,
+    QMessageBox,
 )
 from PyQt6.QtCore import Qt
 from .nav_menu import NavMenu
@@ -115,9 +116,17 @@ class Scherm4(QWidget):
 
     def _on_submit(self):
         tekst = self.comment.toPlainText().strip()
-        print(f"Rating: {self.rating}, Opmerking: {tekst}")
-        # give simple feedback
+        # If no rating and no comment -> go straight to home without popup and no console output
+        if self.rating == 0 and not tekst:
+            self.main_window.toon_pagina(self.main_window.scherm3)
+            return
+
+        # Otherwise show thank-you popup, then return to home when dismissed
+        QMessageBox.information(self, "Bedankt", "Bedankt voor uw feedback")
+
+        # clear and reset UI, then navigate home
         self.comment.setPlainText("")
         for btn in self.star_buttons:
             btn.setStyleSheet(self._star_style(active=False))
         self.rating = 0
+        self.main_window.toon_pagina(self.main_window.scherm3)
