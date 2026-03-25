@@ -15,3 +15,59 @@ QPushButton {
     padding: 10px;
     font-size: 14px;
 }
+
+/* Scherm4 specific styles */
+QFrame#ratingPanel {
+    background: white;
+    border-radius: 20px;
+    padding: 18px;
+}
+
+QLabel#screenTitle {
+    font-size: 24px;
+    font-weight: 600;
+    color: #333333;
+}
+
+QLabel#heading {
+    font-size: 16px;
+    color: #333333;
+}
+
+QPushButton[star="true"] {
+    font-size: 22px;
+    color: #E6E6E6;
+    background: transparent;
+    border: none;
+}
+
+QPushButton[star="true"][active="true"] {
+    color: #FFD700;
+}
+
+QTextEdit#commentBox {
+    border: 2px solid #DDD;
+    border-radius: 10px;
+    padding: 8px;
+    font-size: 14px;
+}
+
+QPushButton#submitButton {
+    background-color: #A9E6A4;
+    color: #ffffff;
+    border-radius: 8px;
+    font-size: 15px;
+}
+
+QDialog#thankDialog QLabel {
+    color: #666666;
+    font-size: 15px;
+}
+
+QDialog#thankDialog QPushButton#okButton {
+    background-color: #A9E6A4;
+    color: #ffffff;
+    border-radius: 8px;
+    min-width: 120px;
+    min-height: 36px;
+}

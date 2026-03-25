@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import (
     QTextEdit,
     QFrame,
     QSizePolicy,
-    QMessageBox,
+    QDialog,
 )
 from PyQt6.QtCore import Qt
 from .nav_menu import NavMenu
@@ -26,21 +26,18 @@ class Scherm4(QWidget):
         # Title
         title = QLabel("Mijn LSM")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title.setStyleSheet("font-size:24px; font-weight:600;")
+        title.setObjectName("screenTitle")
         root.addWidget(title)
 
         # Central rounded panel
         panel = QFrame()
         panel.setObjectName("ratingPanel")
-        panel.setStyleSheet(
-            "QFrame#ratingPanel{background: white; border-radius:20px; padding:18px;}"
-        )
         panel_layout = QVBoxLayout()
         panel_layout.setSpacing(10)
 
         heading = QLabel("Hoe was uw rit?")
         heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        heading.setStyleSheet("font-size:16px;")
+        heading.setObjectName("heading")
         panel_layout.addWidget(heading)
 
         # Stars row
@@ -52,7 +49,8 @@ class Scherm4(QWidget):
             btn = QPushButton("★")
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setFlat(True)
-            btn.setStyleSheet(self._star_style(active=False))
+            btn.setProperty("star", "true")
+            btn.setProperty("active", "false")
             btn.setProperty("value", i)
             btn.clicked.connect(self._on_star_clicked)
             btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
@@ -66,9 +64,7 @@ class Scherm4(QWidget):
         comment = QTextEdit()
         comment.setPlaceholderText("Opmerkingen over rit")
         comment.setFixedHeight(90)
-        comment.setStyleSheet(
-            "QTextEdit{border:2px solid #DDD; border-radius:10px; padding:8px; font-size:14px;}"
-        )
+        comment.setObjectName("commentBox")
         self.comment = comment
         panel_layout.addWidget(comment)
 
@@ -76,9 +72,7 @@ class Scherm4(QWidget):
         submit = QPushButton("Versturen")
         submit.setCursor(Qt.CursorShape.PointingHandCursor)
         submit.setFixedHeight(40)
-        submit.setStyleSheet(
-            "QPushButton{background-color:#A9E6A4; color:#fff; border-radius:8px; font-size:15px;}"
-        )
+        submit.setObjectName("submitButton")
         submit.clicked.connect(self._on_submit)
         panel_layout.addWidget(submit)
 
@@ -94,39 +88,71 @@ class Scherm4(QWidget):
 
         self.setLayout(root)
 
-    def _star_style(self, active: bool) -> str:
-        if active:
-            return (
-                "QPushButton{font-size:22px; color: #FFD700; background:transparent; border:none;}"
-            )
-        return (
-            "QPushButton{font-size:22px; color: #E6E6E6; background:transparent; border:none;}"
-        )
-
     def _on_star_clicked(self):
         sender = self.sender()
         if not sender:
             return
         value = int(sender.property("value"))
         self.rating = value
-        # update visuals
+        # update visuals by toggling the 'active' property so QSS applies
         for btn in self.star_buttons:
             val = int(btn.property("value"))
-            btn.setStyleSheet(self._star_style(active=(val <= self.rating)))
+            if val <= self.rating:
+                btn.setProperty("active", "true")
+            else:
+                btn.setProperty("active", "false")
+            # refresh stylesheet
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+            btn.update()
 
     def _on_submit(self):
         tekst = self.comment.toPlainText().strip()
         # If no rating and no comment -> go straight to home without popup and no console output
         if self.rating == 0 and not tekst:
-            self.main_window.toon_pagina(self.main_window.scherm3)
+            self.main_window.toon_pagina(self.main_window.startscherm)
             return
 
-        # Otherwise show thank-you popup, then return to home when dismissed
-        QMessageBox.information(self, "Bedankt", "Bedankt voor uw feedback")
+        # Otherwise show thank-you popup (custom QDialog to center the OK button)
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Bedankt")
+        dlg.setModal(True)
+        dlg_layout = QVBoxLayout()
+        dlg_layout.setContentsMargins(20, 16, 20, 16)
+        dlg_layout.setSpacing(12)
+
+        label = QLabel("Bedankt voor uw feedback!")
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        label.setWordWrap(True)
+        label.setWordWrap(True)
+        dlg_layout.addStretch(1)
+        dlg_layout.addWidget(label)
+        dlg_layout.addStretch(1)
+
+        btn_row = QHBoxLayout()
+        btn_row.addStretch(1)
+        ok_btn = QPushButton("OK")
+        ok_btn.setFixedWidth(120)
+        ok_btn.setFixedHeight(36)
+        ok_btn.setObjectName("okButton")
+        ok_btn.clicked.connect(dlg.accept)
+        btn_row.addWidget(ok_btn)
+        btn_row.addStretch(1)
+
+        dlg_layout.addLayout(btn_row)
+        dlg.setLayout(dlg_layout)
+
+        dlg.exec()
+
+        # Log feedback to console (only reached when there was rating/comment)
+        print(f"Rating: {self.rating}, Opmerking: {tekst}")
 
         # clear and reset UI, then navigate home
         self.comment.setPlainText("")
         for btn in self.star_buttons:
-            btn.setStyleSheet(self._star_style(active=False))
+            btn.setProperty("active", "false")
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+            btn.update()
         self.rating = 0
-        self.main_window.toon_pagina(self.main_window.scherm3)
+        self.main_window.toon_pagina(self.main_window.startscherm)
