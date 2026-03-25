@@ -1,1 +1,3 @@
 db/database.db
+db/__pycache__/
+schermen/__pycache__/

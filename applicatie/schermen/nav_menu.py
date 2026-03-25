@@ -1,4 +1,4 @@
-from PyQt6.QtWidgets import QWidget, QHBoxLayout, QPushButton
+from PyQt6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QSizePolicy
 from PyQt6.QtCore import Qt
 
 
@@ -20,18 +20,20 @@ class NavMenu(QWidget):
         btn_map = QPushButton("Kaart")
         btn_settings = QPushButton("Instellingen")
 
-        # Slightly larger touch targets for mobile
+        # Slightly larger touch targets for mobile and make buttons expand equally
         for b in (btn_home, btn_map, btn_settings):
             b.setMinimumHeight(48)
             b.setStyleSheet("font-size:14px; padding:8px;")
+            b.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
         btn_home.clicked.connect(self.go_home)
         btn_map.clicked.connect(self.go_map)
         btn_settings.clicked.connect(self.go_settings)
 
-        layout.addWidget(btn_home)
-        layout.addWidget(btn_map)
-        layout.addWidget(btn_settings)
+        # Add with equal stretch so they stay the same width
+        layout.addWidget(btn_home, 1)
+        layout.addWidget(btn_map, 1)
+        layout.addWidget(btn_settings, 1)
 
         self.setLayout(layout)
 
