@@ -1,7 +1,7 @@
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QLabel, QPushButton
 from PyQt6.QtCore import Qt
 
-# Database access (kept local so start screen can show simple stats)
+# Database toegang (lokaal gehouden zodat startscherm eenvoudige statistieken kan tonen)
 try:
     from db.database_functions import Database
 except Exception:
@@ -9,9 +9,9 @@ except Exception:
 
 
 class Startscherm(QWidget):
-    """Mobile-style start screen with two large buttons:
-    - Plan route -> opens scherm2
-    - Instellingen -> opens scherm1 (settings)
+    """Mobiele-stijl startscherm met twee grote knoppen:
+    - Reisplan samenstellen -> opent scherm2
+    - Mijn LSM -> opent scherm1 (instellingen)
     """
     def __init__(self, main_window):
         super().__init__()
@@ -19,34 +19,56 @@ class Startscherm(QWidget):
         layout = QVBoxLayout()
         layout.setSpacing(20)
 
-        # Top welcome label
+        # Bovenste welkomstlabel
         lbl = QLabel("Welkom bij Lake Side Mania!")
         lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lbl.setStyleSheet("font-size:18px; font-weight:600;")
         layout.addWidget(lbl)
 
-        # Show a small data summary (counts) if the DB is available
-        stats_label = QLabel(self._load_stats_text())
-        stats_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        stats_label.setStyleSheet("font-size:13px; color:dimgray;")
-        layout.addWidget(stats_label)
+        # Toon een kleine data samenvatting (aantallen) indien DB beschikbaar
+        self.stats_label = QLabel(self._load_stats_text())
+        self.stats_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.stats_label.setStyleSheet("font-size:13px; color:dimgray;")
+        layout.addWidget(self.stats_label)
 
-        # Add stretch to center the buttons on a mobile-like screen
+        # Voeg stretch toe om knoppen te centreren op mobiel
         layout.addStretch(1)
 
-        # Plan route button (primary)
-        btn_plan = QPushButton("Plan route")
-        btn_plan.setMinimumHeight(64)
-        btn_plan.setStyleSheet("font-size:16px; padding:12px;")
+        # Knoppen  layout
+        from PyQt6.QtWidgets import QGridLayout
+        button_layout = QGridLayout()
+        
+        btn_plan = QPushButton("Reisplan samenstellen")
+        btn_plan.setMinimumHeight(56)
+        btn_plan.setStyleSheet("font-size:15px; padding:10px;")
         btn_plan.clicked.connect(self.open_plan_route)
-        layout.addWidget(btn_plan)
+        button_layout.addWidget(btn_plan, 0, 0)
 
-        # Settings button (secondary)
-        btn_settings = QPushButton("Instellingen")
-        btn_settings.setMinimumHeight(56)
-        btn_settings.setStyleSheet("font-size:15px; padding:10px;")
-        btn_settings.clicked.connect(self.open_settings)
-        layout.addWidget(btn_settings)
+        btn_checkin = QPushButton("Inchecken")
+        btn_checkin.setMinimumHeight(56)
+        btn_checkin.setStyleSheet("font-size:15px; padding:10px;")
+        btn_checkin.clicked.connect(self.open_checkin)
+        button_layout.addWidget(btn_checkin, 0, 1)
+
+        btn_checkout = QPushButton("Uitchecken & feedback")
+        btn_checkout.setMinimumHeight(56)
+        btn_checkout.setStyleSheet("font-size:15px; padding:10px;")
+        btn_checkout.clicked.connect(self.open_checkout)
+        button_layout.addWidget(btn_checkout, 1, 0)
+
+        btn_mijnlsm = QPushButton("Mijn LSM")
+        btn_mijnlsm.setMinimumHeight(56)
+        btn_mijnlsm.setStyleSheet("font-size:15px; padding:10px;")
+        btn_mijnlsm.clicked.connect(self.open_mijnlsm)
+        button_layout.addWidget(btn_mijnlsm, 1, 1)
+
+        btn_map = QPushButton("Plattegrond")
+        btn_map.setMinimumHeight(56)
+        btn_map.setStyleSheet("font-size:15px; padding:10px;")
+        btn_map.clicked.connect(self.open_map)
+        button_layout.addWidget(btn_map, 2, 0, 1, 2)  # Span 2 columns
+
+        layout.addLayout(button_layout)
 
         layout.addStretch(2)
 
@@ -59,12 +81,28 @@ class Startscherm(QWidget):
         self.setLayout(layout)
 
     def open_plan_route(self):
-        # Navigate to scherm2 as the route planning page
+        # Navigate naar travel plan 
         self.main_window.toon_pagina(self.main_window.scherm2)
 
-    def open_settings(self):
-        # Navigate to scherm1 which we repurpose as settings
+    def open_checkin(self):
+        # Navigate naar check-in 
+        self.main_window.toon_pagina(self.main_window.scherm3)
+
+    def open_checkout(self):
+        # Navigate naar checkout & feedback 
+        self.main_window.toon_pagina(self.main_window.scherm4)
+
+    def open_mijnlsm(self):
+        # Navigate naar Mijn LSM screen
         self.main_window.toon_pagina(self.main_window.scherm1)
+
+    def open_map(self):
+        # Navigate naar map screen
+        self.main_window.toon_pagina(self.main_window.scherm5)
+
+    def refresh(self):
+        # Refresh statistics 
+        self.stats_label.setText(self._load_stats_text())
 
     def _load_stats_text(self) -> str:
         if Database is None:
