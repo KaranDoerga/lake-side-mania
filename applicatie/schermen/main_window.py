@@ -4,6 +4,7 @@ from .scherm3 import Scherm3
 from .scherm2 import Scherm2
 from .scherm4 import Scherm4
 from .scherm1 import Scherm1
+from .scherm5 import Scherm5
 from .scherm6 import SchermOperator
 
 
@@ -29,6 +30,7 @@ class MainWindow(QMainWindow):
         self.scherm2 = Scherm2(self)
         self.scherm3 = Scherm3(self)  
         self.scherm4 = Scherm4(self)
+        self.scherm5 = Scherm5(self)
         self.scherm6 = SchermOperator(self)  
        
         # Voeg toe aan stack
@@ -37,6 +39,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.scherm2)
         self.stack.addWidget(self.scherm4)
         self.stack.addWidget(self.scherm1)
+        self.stack.addWidget(self.scherm5)
         self.stack.addWidget(self.scherm6)
 
         self.stack.setCurrentWidget(self.startscherm)
