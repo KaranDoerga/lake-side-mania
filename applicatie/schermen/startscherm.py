@@ -66,7 +66,13 @@ class Startscherm(QWidget):
         btn_map.setMinimumHeight(56)
         btn_map.setStyleSheet("font-size:15px; padding:10px;")
         btn_map.clicked.connect(self.open_map)
-        button_layout.addWidget(btn_map, 2, 0, 1, 2)  # Span 2 columns
+        button_layout.addWidget(btn_map, 2, 0)
+
+        btn_operator = QPushButton("Operator overzicht")
+        btn_operator.setMinimumHeight(56)
+        btn_operator.setStyleSheet("font-size:15px; padding:10px;")
+        btn_operator.clicked.connect(self.open_operator)
+        button_layout.addWidget(btn_operator, 2, 1)
 
         layout.addLayout(button_layout)
 
@@ -99,6 +105,10 @@ class Startscherm(QWidget):
     def open_map(self):
         # Navigate naar map screen
         self.main_window.toon_pagina(self.main_window.scherm5)
+
+    def open_operator(self):
+        # Navigate naar operator overzicht screen
+        self.main_window.toon_pagina(self.main_window.scherm6)
 
     def refresh(self):
         # Refresh statistics 
