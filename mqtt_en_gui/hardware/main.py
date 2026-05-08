@@ -43,15 +43,15 @@ TOPIC_PERCENTAGE = f"student/{ROBOT_ID}/percentage"
 THRESHOLD = 30000
 
 # Snelheden
-BASE_SPEED = 0.12       # Normale rijsnelheid
-TURN_SPEED = 0.10      # Snelheid tijdens bocht
-SLOW_SPEED = 0.10       # Snelheid bij nadering kruispunt
+BASE_SPEED = 0.15       # Normale rijsnelheid
+TURN_SPEED = 0.15       # Snelheid tijdens bocht
+SLOW_SPEED = 0.13       # Snelheid bij nadering kruispunt
 
 # Object detectie
 OBJECT_AFSTAND_CM = 15  # Minimale afstand voor detectie (cm)
 
 # Kruispunt timing
-KRUISPUNT_DOORRIJD_TIJD = 0.3   # Seconden doorrijden voorbij kruispunt
+KRUISPUNT_DOORRIJD_TIJD = 0.35  # Seconden doorrijden voorbij kruispunt
 BOCHT_TIMEOUT = 3.0              # Max seconden voor een bocht
 
 # Reconnectie
@@ -120,14 +120,14 @@ def stop():
 def correctie_links():
     """Kleine correctie naar links: rechtermotor (motor1) snel, linkermotor (motor2) langzaam."""
     motor1_pwm.duty_u16(int(65535 * TURN_SPEED))
-    motor2_pwm.duty_u16(int(65535 * TURN_SPEED * 0.3))
+    motor2_pwm.duty_u16(int(65535 * TURN_SPEED * 0.5))
     motor1_in1.value(0)
     motor2_in1.value(1)
 
 
 def correctie_rechts():
     """Kleine correctie naar rechts: linkermotor (motor2) snel, rechtermotor (motor1) langzaam."""
-    motor1_pwm.duty_u16(int(65535 * TURN_SPEED * 0.3))
+    motor1_pwm.duty_u16(int(65535 * TURN_SPEED * 0.5))
     motor2_pwm.duty_u16(int(65535 * TURN_SPEED))
     motor1_in1.value(0)
     motor2_in1.value(1)
@@ -177,7 +177,6 @@ def meet_afstand():
     trigger_pin.value(1)
     time.sleep_us(10)
     trigger_pin.value(0)
-
     # Meet de echo puls (timeout: 30ms = ~5 meter max)
     try:
         duur = time_pulse_us(echo_pin, 1, 30000)
@@ -448,11 +447,16 @@ def voer_kruispunt_actie_uit(instructie):
         # Rij een stukje vooruit om midden op kruispunt te komen
         drive_forward(BASE_SPEED)
         time.sleep(KRUISPUNT_DOORRIJD_TIJD)
+        stop()
+        time.sleep(0.05)  # Kort pauzeren zodat voorwaartse vaart stopt
 
         start_tijd = time.ticks_ms()
 
         # Fase 1: draai totdat center de originele lijn verlaat (True = wit)
+        # Wacht minimaal 100ms: voorkomt dat fase 1 meteen afbreekt als center
+        # al toevallig wit is aan het kruispunt (waardoor robot rechtdoor gaat)
         drive_right(TURN_SPEED)
+        time.sleep(0.1)
         while True:
             sensoren = lees_ldr_sensoren()
             if sensoren[2]:  # Center ziet wit → van originele lijn af
@@ -462,10 +466,13 @@ def voer_kruispunt_actie_uit(instructie):
                 break
             time.sleep(0.02)
 
-        # Fase 2: draai totdat center de nieuwe lijn vindt (False = zwart)
+        # Fase 2: draai totdat rechts_mid de nieuwe lijn vindt (False = zwart)
+        # Gebruik rechts_mid (index 3) i.p.v. center (index 2): bij een rechtse
+        # bocht raakt rechts_mid de nieuwe lijn eerder dan center, waardoor de
+        # draai op tijd stopt en niet doorschiet naar 180°
         while True:
             sensoren = lees_ldr_sensoren()
-            if not sensoren[2]:  # Center ziet zwart → nieuwe lijn gevonden
+            if not sensoren[3]:  # rechts_mid ziet zwart → nieuwe lijn gevonden
                 break
             if time.ticks_diff(time.ticks_ms(), start_tijd) > BOCHT_TIMEOUT * 1000:
                 print("[NAV] Bocht timeout fase 2!")
@@ -475,6 +482,38 @@ def voer_kruispunt_actie_uit(instructie):
 
     else:
         print(f"[NAV] Onbekende instructie: {instructie}")
+
+
+def draai_180():
+    """
+    Rijdt eerst even vooruit zodat de robot goed op de lijn staat,
+    draait dan 180° totdat center de lijn achter de robot vindt.
+    """
+    global laatste_kruispunt_tijd
+
+    print("[NAV] Kort vooruitrijden voor 180°...")
+    drive_forward(BASE_SPEED)
+    time.sleep(0.4)
+    stop()
+    time.sleep(0.2)
+
+    print("[NAV] 180° draaien...")
+    start_tijd = time.ticks_ms()
+    drive_left(TURN_SPEED)
+    while True:
+        sensoren = lees_ldr_sensoren()
+        if not sensoren[2]:  # Center op lijn → ~180° gedraaid
+            break
+        if time.ticks_diff(time.ticks_ms(), start_tijd) > 4000:
+            print("[NAV] 180° timeout!")
+            break
+        time.sleep(0.02)
+    stop()
+
+    # Reset cooldown zodat het kruispunt waar de robot nu op staat
+    # direct wordt opgepakt zodra de volgende route binnenkomt
+    laatste_kruispunt_tijd = 0
+    print("[NAV] 180° klaar, klaar voor volgende rit")
 
 
 def verwerk_kruispunt():
@@ -541,7 +580,7 @@ def verwerk_object():
 
 # Voorkomt dat hetzelfde kruispunt meerdere keren wordt geteld
 laatste_kruispunt_tijd = 0
-KRUISPUNT_COOLDOWN_MS = 1500  # Minimaal 1.5s tussen kruispunten
+KRUISPUNT_COOLDOWN_MS = 500  # Minimaal 500ms tussen kruispunten
 
 
 def kruispunt_is_nieuw():
@@ -567,6 +606,9 @@ def main():
     print("  Sprint 2: Navigatie & Objectdetectie")
     print("=" * 50)
 
+    # Zorg dat motoren stil staan bij opstarten
+    stop()
+
     # Stap 1: Verbind met WiFi
     if not verbind_wifi():
         print("[FOUT] Kan niet verbinden met WiFi")
@@ -579,6 +621,11 @@ def main():
 
     print("[START] Robot is klaar en wacht op instructies...")
     print(f"[START] Luistert op topic: {TOPIC_NAV}")
+
+    # Korte draai als "ready" signaal
+    drive_left(TURN_SPEED)
+    time.sleep(0.25)
+    stop()
 
     # Stap 3: Hoofdloop
     mqtt_check_teller = 0
@@ -619,6 +666,7 @@ def main():
                 if all(sensoren):
                     print("[NAV] Eindlocatie bereikt!")
                     stop()
+                    draai_180()
                     is_rijdend = False
                     wacht_op_eindlocatie = False
                     publiceer_status("wachtende")
