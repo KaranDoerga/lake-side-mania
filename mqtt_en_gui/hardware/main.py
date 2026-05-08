@@ -82,6 +82,18 @@ sonar_vcc.value(1)
 trigger_pin = Pin(18, Pin.OUT)
 echo_pin = Pin(19, Pin.IN)
 
+# --- 7 seegment display ---
+
+seven_segment_display = [
+    Pin(0, Pin.OUT),  # A
+    Pin(4, Pin.OUT),  # B
+    Pin(10, Pin.OUT),  # C
+    Pin(46, Pin.OUT),  # D
+    Pin(3, Pin.OUT),  # E
+    Pin(21, Pin.OUT),  # F
+    Pin(14, Pin.OUT)   # G
+]
+
 
 # =============================================================
 # MOTOR FUNCTIES
