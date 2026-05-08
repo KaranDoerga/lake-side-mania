@@ -31,7 +31,7 @@ class HMIVenster(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("LSM Operator Interface — Lake Side Mania")
-        self.setFixedSize(520, 580)
+        self.setFixedSize(520, 660)
 
         # State
         self.huidige_status = "wachtende"
