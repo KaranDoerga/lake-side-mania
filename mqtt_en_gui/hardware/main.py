@@ -136,6 +136,10 @@ def correctie_rechts():
 # =============================================================
 # SENSOR FUNCTIES
 # =============================================================
+def tel_actieve_sensoren(sensoren):
+    """Telt hoeveel sensoren de zwarte lijn detecteren."""
+    return sum(sensoren)
+
 
 def lees_ldr_sensoren():
     """
@@ -151,10 +155,6 @@ def lees_ldr_sensoren():
     ]
     return [w > THRESHOLD for w in waarden]
 
-
-def tel_actieve_sensoren(sensoren):
-    """Telt hoeveel sensoren de zwarte lijn detecteren."""
-    return sum(sensoren)
 
 
 def is_kruispunt(sensoren):
@@ -177,6 +177,7 @@ def meet_afstand():
     trigger_pin.value(1)
     time.sleep_us(10)
     trigger_pin.value(0)
+
     # Meet de echo puls (timeout: 30ms = ~5 meter max)
     try:
         duur = time_pulse_us(echo_pin, 1, 30000)
