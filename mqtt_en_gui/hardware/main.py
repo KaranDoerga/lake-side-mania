@@ -691,6 +691,5 @@ def main():
 
         time.sleep(0.02)  # 50Hz loop
 
-
 # Start het programma
 main()
