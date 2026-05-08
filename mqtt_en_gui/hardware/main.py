@@ -87,12 +87,43 @@ echo_pin = Pin(19, Pin.IN)
 seven_segment_display = [
     Pin(0, Pin.OUT),  # A
     Pin(4, Pin.OUT),  # B
-    Pin(10, Pin.OUT),  # C
-    Pin(46, Pin.OUT),  # D
+    Pin(20, Pin.OUT),  # C
+    Pin(21, Pin.OUT),  # D
     Pin(3, Pin.OUT),  # E
-    Pin(21, Pin.OUT),  # F
+    Pin(46, Pin.OUT),  # F
     Pin(14, Pin.OUT)   # G
 ]
+
+SSD_CIJFERS = {
+    0: [1, 1, 1, 1, 1, 1, 0],
+    1: [0, 1, 1, 0, 0, 0, 0],
+    2: [1, 1, 0, 1, 1, 0, 1],
+    3: [1, 1, 1, 1, 0, 0, 1],
+    4: [0, 1, 1, 0, 0, 1, 1],
+    5: [1, 0, 1, 1, 0, 1, 1],
+    6: [1, 0, 1, 1, 1, 1, 1],
+    7: [1, 1, 1, 0, 0, 0, 0],
+    8: [1, 1, 1, 1, 1, 1, 1],
+    9: [1, 1, 1, 1, 0, 1, 1],
+}
+
+ssd_common = Pin(9, Pin.OUT)
+
+
+def toon_cijfer(n):
+    n = max(0, min(9, int(n)))
+    for pin, waarde in zip(seven_segment_display, SSD_CIJFERS[n]):
+        pin.value(waarde)
+
+def display_uit():
+    for pin in seven_segment_display:
+        pin.value(0)
+
+def toon_bochten_over():
+    over = max(0, len(instructie_lijst) - instructie_index)
+    toon_cijfer(over)
+    print(f"[SSD] Display → {over} bochten te gaan")
+
 
 
 # =============================================================
@@ -263,6 +294,7 @@ def mqtt_callback(topic, msg):
         # Parse de instructies: "vooruit, vooruit, links" → ["vooruit", "vooruit", "links"]
         instructie_lijst = [i.strip() for i in payload.split(",")]
         instructie_index = 0
+        toon_bochten_over()
         is_rijdend = True
         wacht_op_eindlocatie = False
         print(f"[NAV] Route ontvangen: {instructie_lijst}")
@@ -547,6 +579,7 @@ def verwerk_kruispunt():
 
         # Update index en percentage
         instructie_index += 1
+        toon_bochten_over()
         percentage = int((instructie_index / len(instructie_lijst)) * 100)
         publiceer_percentage(percentage)
 
@@ -582,6 +615,8 @@ def verwerk_object():
                 break  # 5 seconden aaneengesloten vrij
         time.sleep(0.2)
 
+    toon_bochten_over()
+
     print("[OBJ] Pad 5 seconden vrij, vervolg route")
     if is_rijdend:
         publiceer_status("rijdende")
@@ -611,6 +646,11 @@ def kruispunt_is_nieuw():
 # =============================================================
 
 def main():
+    for pin in seven_segment_display:
+      pin.value(1)
+      time.sleep(0.07)
+      time.sleep(0.3)
+      display_uit()
     """Hoofdloop van de robot."""
     global is_rijdend, wacht_op_eindlocatie
 
@@ -680,6 +720,7 @@ def main():
                     print("[NAV] Eindlocatie bereikt!")
                     stop()
                     draai_180()
+                    toon_cijfer(0)
                     is_rijdend = False
                     wacht_op_eindlocatie = False
                     publiceer_status("wachtende")
