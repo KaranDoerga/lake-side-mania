@@ -58,6 +58,7 @@ BOCHT_TIMEOUT = 3.0              # Max seconden voor een bocht
 HERVERBIND_INTERVAL_MS = 5000    # Elke 5 seconden opnieuw proberen
 MAX_HERVERBIND_POGINGEN = 3      # Max pogingen per keer
 
+
 # =============================================================
 # HARDWARE SETUP
 # =============================================================
@@ -82,12 +83,10 @@ sonar_vcc.value(1)
 trigger_pin = Pin(18, Pin.OUT)
 echo_pin = Pin(19, Pin.IN)
 
-# --- 7 seegment display ---
-
 seven_segment_display = [
     Pin(0, Pin.OUT),  # A
     Pin(4, Pin.OUT),  # B
-    Pin(20, Pin.OUT),  # C
+    Pin(10, Pin.OUT),  # C
     Pin(21, Pin.OUT),  # D
     Pin(3, Pin.OUT),  # E
     Pin(46, Pin.OUT),  # F
@@ -109,20 +108,47 @@ SSD_CIJFERS = {
 
 ssd_common = Pin(9, Pin.OUT)
 
+current_location = 0
 
-def toon_cijfer(n):
-    n = max(0, min(9, int(n)))
-    for pin, waarde in zip(seven_segment_display, SSD_CIJFERS[n]):
-        pin.value(waarde)
 
-def display_uit():
+def ssd_show_digit(digit: int) -> None:
+    """Zet het zeven-segment display op het gegeven cijfer.
+
+    Verwacht een cijfer 0-9 dat aanwezig is in `SSD_CIJFERS`.
+    """
+    if digit not in SSD_CIJFERS:
+        return
+
+    pattern = SSD_CIJFERS[digit]
+    # Activeer common en zet segmenten volgens patroon
+    try:
+        ssd_common.value(0)
+    except Exception:
+        # Sommige boards gebruiken inverse logic; best effort
+        pass
+
+    for pin, val in zip(seven_segment_display, pattern):
+        pin.value(val)
+
+
+def ssd_clear() -> None:
+    """Schakelt alle segmenten uit en deactiveert common."""
     for pin in seven_segment_display:
-        pin.value(0)
+        try:
+            pin.value(0)
+        except Exception:
+            pass
+    try:
+        ssd_common.value(1)
+    except Exception:
+        pass
 
-def toon_bochten_over():
-    over = max(0, len(instructie_lijst) - instructie_index)
-    toon_cijfer(over)
-    print(f"[SSD] Display → {over} bochten te gaan")
+
+def ssd_show_for(digit: int, seconds: float) -> None:
+    """Toont een cijfer voor een aantal seconden en schakelt daarna uit."""
+    ssd_show_digit(digit)
+    time.sleep(seconds)
+    ssd_clear()
 
 
 
@@ -294,7 +320,6 @@ def mqtt_callback(topic, msg):
         # Parse de instructies: "vooruit, vooruit, links" → ["vooruit", "vooruit", "links"]
         instructie_lijst = [i.strip() for i in payload.split(",")]
         instructie_index = 0
-        toon_bochten_over()
         is_rijdend = True
         wacht_op_eindlocatie = False
         print(f"[NAV] Route ontvangen: {instructie_lijst}")
@@ -535,6 +560,7 @@ def draai_180():
     draait dan 180° totdat center de lijn achter de robot vindt.
     """
     global laatste_kruispunt_tijd
+    global current_location
 
     print("[NAV] Kort vooruitrijden voor 180°...")
     drive_forward(BASE_SPEED)
@@ -554,6 +580,12 @@ def draai_180():
             break
         time.sleep(0.02)
     stop()
+
+    current_location += 1
+    if current_location > 9:
+        current_location = 0
+    
+    ssd_show_for(current_location, 1.5)
 
     # Reset cooldown zodat het kruispunt waar de robot nu op staat
     # direct wordt opgepakt zodra de volgende route binnenkomt
@@ -579,7 +611,6 @@ def verwerk_kruispunt():
 
         # Update index en percentage
         instructie_index += 1
-        toon_bochten_over()
         percentage = int((instructie_index / len(instructie_lijst)) * 100)
         publiceer_percentage(percentage)
 
@@ -600,22 +631,58 @@ def verwerk_object():
 
     # Wacht totdat pad 5 seconden aaneengesloten vrij is
     vrij_sinds = None
+    # We'll show a live countdown 5 → 0 on the seven-segment display while
+    # the path stays continuously free. If the object reappears the timer
+    # (and display) is reset.
+    last_shown = None
     while True:
         if object_gedetecteerd():
-            # Object nog aanwezig: reset de timer
+            # Object nog aanwezig: reset de timer and clear display
             if vrij_sinds is not None:
                 print("[OBJ] Object terug, timer gereset")
             vrij_sinds = None
+            last_shown = None
+            try:
+                ssd_clear()
+            except Exception:
+                pass
         else:
-            # Pad vrij: start of herstel de timer
+            # Pad vrij: start or continue the timer
             if vrij_sinds is None:
                 vrij_sinds = time.ticks_ms()
                 print("[OBJ] Pad vrij, aftellen 5 seconden...")
-            elif time.ticks_diff(time.ticks_ms(), vrij_sinds) >= 5000:
-                break  # 5 seconden aaneengesloten vrij
-        time.sleep(0.2)
+                last_shown = None
+            else:
+                elapsed = time.ticks_diff(time.ticks_ms(), vrij_sinds)
+                # If fully elapsed, ensure '0' is shown and finish
+                if elapsed >= 5000:
+                    try:
+                        ssd_show_digit(0)
+                    except Exception:
+                        pass
+                    break  # 5 seconden aaneengesloten vrij
 
-    toon_bochten_over()
+                # Compute remaining seconds (5 → 0)
+                remaining = 5 - int(elapsed / 1000)
+                if remaining < 0:
+                    remaining = 0
+
+                # Update display only when the digit changes
+                if last_shown != remaining:
+                    try:
+                        ssd_show_digit(remaining)
+                    except Exception as e:
+                        print(f"[SSD] Fout bij countdown: {e}")
+                    last_shown = remaining
+
+        # Small sleep to keep loop responsive to object reappearance
+        time.sleep(0.1)
+
+    # Clear display after countdown complete
+    try:
+        ssd_clear()
+    except Exception:
+        pass
 
     print("[OBJ] Pad 5 seconden vrij, vervolg route")
     if is_rijdend:
@@ -646,11 +713,6 @@ def kruispunt_is_nieuw():
 # =============================================================
 
 def main():
-    for pin in seven_segment_display:
-      pin.value(1)
-      time.sleep(0.07)
-      time.sleep(0.3)
-      display_uit()
     """Hoofdloop van de robot."""
     global is_rijdend, wacht_op_eindlocatie
 
@@ -720,7 +782,6 @@ def main():
                     print("[NAV] Eindlocatie bereikt!")
                     stop()
                     draai_180()
-                    toon_cijfer(0)
                     is_rijdend = False
                     wacht_op_eindlocatie = False
                     publiceer_status("wachtende")

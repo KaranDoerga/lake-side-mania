@@ -18,7 +18,7 @@ MQTT_TOPIC_PERCENTAGE = "student/{robot_id}/percentage" # Robot → HMI: 0-100
 DB_HOST = "localhost"
 DB_PORT = 3306
 DB_USER = "root"          # Pas aan naar jullie gebruiker
-DB_PASSWORD = "root"           # Pas aan naar jullie wachtwoord
+DB_PASSWORD = "password"           # Pas aan naar jullie wachtwoord
 DB_NAME = "lsm_trein_sw"
 
 # Beschikbare robots (DP18 R5)
