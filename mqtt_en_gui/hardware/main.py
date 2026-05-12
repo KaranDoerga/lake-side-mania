@@ -106,6 +106,7 @@ SSD_CIJFERS = {
     9: [1, 1, 1, 1, 0, 1, 1],
 }
 
+
 ssd_common = Pin(9, Pin.OUT)
 
 current_location = 0
