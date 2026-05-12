@@ -58,6 +58,7 @@ BOCHT_TIMEOUT = 3.0              # Max seconden voor een bocht
 HERVERBIND_INTERVAL_MS = 5000    # Elke 5 seconden opnieuw proberen
 MAX_HERVERBIND_POGINGEN = 3      # Max pogingen per keer
 
+
 # =============================================================
 # HARDWARE SETUP
 # =============================================================
@@ -81,6 +82,74 @@ sonar_vcc = Pin(8, Pin.OUT)
 sonar_vcc.value(1) 
 trigger_pin = Pin(18, Pin.OUT)
 echo_pin = Pin(19, Pin.IN)
+
+seven_segment_display = [
+    Pin(0, Pin.OUT),  # A
+    Pin(4, Pin.OUT),  # B
+    Pin(10, Pin.OUT),  # C
+    Pin(21, Pin.OUT),  # D
+    Pin(3, Pin.OUT),  # E
+    Pin(46, Pin.OUT),  # F
+    Pin(14, Pin.OUT)   # G
+]
+
+SSD_CIJFERS = {
+    0: [1, 1, 1, 1, 1, 1, 0],
+    1: [0, 1, 1, 0, 0, 0, 0],
+    2: [1, 1, 0, 1, 1, 0, 1],
+    3: [1, 1, 1, 1, 0, 0, 1],
+    4: [0, 1, 1, 0, 0, 1, 1],
+    5: [1, 0, 1, 1, 0, 1, 1],
+    6: [1, 0, 1, 1, 1, 1, 1],
+    7: [1, 1, 1, 0, 0, 0, 0],
+    8: [1, 1, 1, 1, 1, 1, 1],
+    9: [1, 1, 1, 1, 0, 1, 1],
+}
+
+ssd_common = Pin(9, Pin.OUT)
+
+current_location = 0
+
+
+def ssd_show_digit(digit: int) -> None:
+    """Zet het zeven-segment display op het gegeven cijfer.
+
+    Verwacht een cijfer 0-9 dat aanwezig is in `SSD_CIJFERS`.
+    """
+    if digit not in SSD_CIJFERS:
+        return
+
+    pattern = SSD_CIJFERS[digit]
+    # Activeer common en zet segmenten volgens patroon
+    try:
+        ssd_common.value(0)
+    except Exception:
+        # Sommige boards gebruiken inverse logic; best effort
+        pass
+
+    for pin, val in zip(seven_segment_display, pattern):
+        pin.value(val)
+
+
+def ssd_clear() -> None:
+    """Schakelt alle segmenten uit en deactiveert common."""
+    for pin in seven_segment_display:
+        try:
+            pin.value(0)
+        except Exception:
+            pass
+    try:
+        ssd_common.value(1)
+    except Exception:
+        pass
+
+
+def ssd_show_for(digit: int, seconds: float) -> None:
+    """Toont een cijfer voor een aantal seconden en schakelt daarna uit."""
+    ssd_show_digit(digit)
+    time.sleep(seconds)
+    ssd_clear()
+
 
 
 # =============================================================
@@ -491,6 +560,7 @@ def draai_180():
     draait dan 180° totdat center de lijn achter de robot vindt.
     """
     global laatste_kruispunt_tijd
+    global current_location
 
     print("[NAV] Kort vooruitrijden voor 180°...")
     drive_forward(BASE_SPEED)
@@ -510,6 +580,12 @@ def draai_180():
             break
         time.sleep(0.02)
     stop()
+
+    current_location += 1
+    if current_location > 9:
+        current_location = 0
+    
+    ssd_show_for(current_location, 1.5)
 
     # Reset cooldown zodat het kruispunt waar de robot nu op staat
     # direct wordt opgepakt zodra de volgende route binnenkomt
@@ -555,20 +631,58 @@ def verwerk_object():
 
     # Wacht totdat pad 5 seconden aaneengesloten vrij is
     vrij_sinds = None
+    # We'll show a live countdown 5 → 0 on the seven-segment display while
+    # the path stays continuously free. If the object reappears the timer
+    # (and display) is reset.
+    last_shown = None
     while True:
         if object_gedetecteerd():
-            # Object nog aanwezig: reset de timer
+            # Object nog aanwezig: reset de timer and clear display
             if vrij_sinds is not None:
                 print("[OBJ] Object terug, timer gereset")
             vrij_sinds = None
+            last_shown = None
+            try:
+                ssd_clear()
+            except Exception:
+                pass
         else:
-            # Pad vrij: start of herstel de timer
+            # Pad vrij: start or continue the timer
             if vrij_sinds is None:
                 vrij_sinds = time.ticks_ms()
                 print("[OBJ] Pad vrij, aftellen 5 seconden...")
-            elif time.ticks_diff(time.ticks_ms(), vrij_sinds) >= 5000:
-                break  # 5 seconden aaneengesloten vrij
-        time.sleep(0.2)
+                last_shown = None
+            else:
+                elapsed = time.ticks_diff(time.ticks_ms(), vrij_sinds)
+                # If fully elapsed, ensure '0' is shown and finish
+                if elapsed >= 5000:
+                    try:
+                        ssd_show_digit(0)
+                    except Exception:
+                        pass
+                    break  # 5 seconden aaneengesloten vrij
+
+                # Compute remaining seconds (5 → 0)
+                remaining = 5 - int(elapsed / 1000)
+                if remaining < 0:
+                    remaining = 0
+
+                # Update display only when the digit changes
+                if last_shown != remaining:
+                    try:
+                        ssd_show_digit(remaining)
+                    except Exception as e:
+                        print(f"[SSD] Fout bij countdown: {e}")
+                    last_shown = remaining
+
+        # Small sleep to keep loop responsive to object reappearance
+        time.sleep(0.1)
+
+    # Clear display after countdown complete
+    try:
+        ssd_clear()
+    except Exception:
+        pass
 
     print("[OBJ] Pad 5 seconden vrij, vervolg route")
     if is_rijdend:

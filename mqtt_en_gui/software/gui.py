@@ -17,7 +17,7 @@ from PyQt6.QtWidgets import (
     QLabel, QPushButton, QProgressBar, QComboBox,
     QGridLayout, QFrame, QMessageBox
 )
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QFont
 
 import software.config as config
@@ -35,8 +35,13 @@ class HMIVenster(QMainWindow):
 
         # State
         self.huidige_status = "wachtende"
-        self.geselecteerde_bestemming = None
-        self.geselecteerde_bestemming_id = None
+        # Allow multiple ordered destinations
+        self.geselecteerde_bestemmingen = []  # list of dicts: {"naam": ..., "id": ...}
+        self._rit_loopt = False
+        self._rit_bestemmingen_start = []  # snapshot of destinations when a rit is gestart
+        self._rit_legs = []
+        self._rit_current_leg = 0
+        self._rit_publish_scheduled = False
         self.huidige_locatie = "Trein depot"
         self.huidige_locatie_id = 1
         self.attracties = []
@@ -226,24 +231,28 @@ class HMIVenster(QMainWindow):
 
     def _on_bestemming_gekozen(self, naam, attractie_id):
         """Verwerkt de selectie van een bestemming (R1)."""
-        # Deselecteer de vorige keuze
-        if self.geselecteerde_bestemming and self.geselecteerde_bestemming in self.bestemming_knoppen:
-            vorige_knop = self.bestemming_knoppen[self.geselecteerde_bestemming]["knop"]
-            vorige_knop.setChecked(False)
-            vorige_knop.setStyleSheet(self._bestemming_knop_stijl(False, False))
+        # Toggle selection in ordered list. Clicking adds to end, clicking again removes.
+        bestaande_index = next((i for i, b in enumerate(self.geselecteerde_bestemmingen) if b["naam"] == naam), None)
 
-        # Selecteer de nieuwe bestemming (of deselecteer als zelfde)
-        if naam == self.geselecteerde_bestemming:
-            self.geselecteerde_bestemming = None
-            self.geselecteerde_bestemming_id = None
-            self.bestemming_label.setText("Bestemming: —")
+        if bestaande_index is not None:
+            # Remove from ordered list
+            self.geselecteerde_bestemmingen.pop(bestaande_index)
+            knop = self.bestemming_knoppen[naam]["knop"]
+            knop.setChecked(False)
+            knop.setStyleSheet(self._bestemming_knop_stijl(False, False))
         else:
-            self.geselecteerde_bestemming = naam
-            self.geselecteerde_bestemming_id = attractie_id
+            # Append to ordered list
+            self.geselecteerde_bestemmingen.append({"naam": naam, "id": attractie_id})
             knop = self.bestemming_knoppen[naam]["knop"]
             knop.setChecked(True)
             knop.setStyleSheet(self._bestemming_knop_stijl(True, False))
-            self.bestemming_label.setText(f"Bestemming: {naam}")
+
+        # Update bestemmingslabel to show ordered list
+        if not self.geselecteerde_bestemmingen:
+            self.bestemming_label.setText("Bestemming: —")
+        else:
+            namen = [b["naam"] for b in self.geselecteerde_bestemmingen]
+            self.bestemming_label.setText("Bestemming: " + " → ".join(namen))
 
         self._update_start_knop()
 
@@ -257,36 +266,51 @@ class HMIVenster(QMainWindow):
             self.fout_label.setText("Kan niet starten — robot is niet wachtende")
             return
 
-        if not self.geselecteerde_bestemming:
-            self.fout_label.setText("Selecteer eerst een bestemming")
+        if not self.geselecteerde_bestemmingen:
+            self.fout_label.setText("Selecteer eerst minstens één bestemming")
             return
 
-        # Haal instructies op uit de database
-        instructies = self.db.get_waypoint_instructies(
-            self.huidige_locatie_id,
-            self.geselecteerde_bestemming_id
-        )
+        # Build legs (one instruction string per leg) from the ordered destinations.
+        legs = []
+        vorige_id = self.huidige_locatie_id
+        for bestemming in self.geselecteerde_bestemmingen:
+            naar_id = bestemming["id"]
+            instructies = self.db.get_waypoint_instructies(vorige_id, naar_id)
+            if instructies is None:
+                QMessageBox.warning(
+                    self,
+                    "Geen route",
+                    f"Geen route gevonden van {vorige_id} naar {naar_id}.\n\n"
+                    "Controleer of de waypoint-tabel correct is ingevuld."
+                )
+                return
+            legs.append(instructies)
+            vorige_id = naar_id
 
-        if instructies is None:
-            QMessageBox.warning(
-                self,
-                "Geen route",
-                f"Geen route gevonden van {self.huidige_locatie} "
-                f"naar {self.geselecteerde_bestemming}.\n\n"
-                "Controleer of de waypoint-tabel correct is ingevuld."
-            )
+        if not legs:
+            self.fout_label.setText("Geen geldige route gevonden")
             return
 
-        # Publiceer instructies via MQTT (R1 van DP17)
-        self.mqtt.publiceer_navigatie(instructies)
+        # Store legs and start with the first leg. Legs are sent sequentially —
+        # when the robot reports 'wachtende' after finishing a leg, the GUI will
+        # publish the next leg automatically.
+        self._rit_legs = legs
+        self._rit_current_leg = 0
+        self._rit_bestemmingen_start = list(self.geselecteerde_bestemmingen)
+        self._rit_loopt = True
+
+        # Publish first leg
+        eerste = self._rit_legs[0]
+        self.mqtt.publiceer_navigatie(eerste)
         self.fout_label.setText("")
 
-        # Update de vertrek-label
+        # Update labels
         self.vertrek_label.setText(f"Vertrek: {self.huidige_locatie}")
-        self.bestemming_label.setText(f"Bestemming: {self.geselecteerde_bestemming}")
+        namen = [b["naam"] for b in self.geselecteerde_bestemmingen]
+        self.bestemming_label.setText("Bestemming: " + " → ".join(namen))
 
-        print(f"[GUI] Rit gestart: {self.huidige_locatie} → {self.geselecteerde_bestemming}")
-        print(f"[GUI] Instructies: {instructies}")
+        print(f"[GUI] Rit gestart: {self.huidige_locatie} → {' -> '.join(namen)}")
+        print(f"[GUI] Eerste leg gepubliceerd: {eerste}")
 
     def _on_robot_gewijzigd(self, index):
         """Wisselt de actieve robot (R5)."""
@@ -300,19 +324,55 @@ class HMIVenster(QMainWindow):
 
     def _on_status_update(self, status):
         """Verwerkt een statusupdate van de robot (R3)."""
+        vorige_status = self.huidige_status
         self.huidige_status = status
         self._update_status_weergave()
         self._update_start_knop()
         self._update_bestemming_knoppen()
 
-        # Als de robot klaar is (weer wachtende), update de huidige locatie
-        if status == "wachtende" and self.geselecteerde_bestemming:
-            self.huidige_locatie = self.geselecteerde_bestemming
-            self.huidige_locatie_id = self.geselecteerde_bestemming_id
-            self.geselecteerde_bestemming = None
-            self.geselecteerde_bestemming_id = None
-            self._update_bestemming_knoppen()
-            self.bestemming_label.setText("Bestemming: —")
+        # Only advance legs when robot transitions from 'rijdende' to 'wachtende'
+        if self._rit_loopt and vorige_status == "rijdende" and status == "wachtende":
+            # Move to the next leg index and schedule publishing after a short delay
+            # to allow the GUI/robot to stabilise (robot already performed 180°
+            # before emitting 'wachtende', but a short delay is harmless).
+            self._rit_current_leg += 1
+
+            if self._rit_current_leg < len(self._rit_legs):
+                if not self._rit_publish_scheduled:
+                    # Schedule publishing the next leg after 200ms on the Qt main thread
+                    self._rit_publish_scheduled = True
+                    QTimer.singleShot(200, lambda: self._publish_leg(self._rit_current_leg))
+            else:
+                # All legs done: update location to last destination and clear state
+                if self._rit_bestemmingen_start:
+                    laatste = self._rit_bestemmingen_start[-1]
+                    self.huidige_locatie = laatste["naam"]
+                    self.huidige_locatie_id = laatste["id"]
+
+                for b in list(self.geselecteerde_bestemmingen):
+                    knop = self.bestemming_knoppen[b["naam"]]["knop"]
+                    knop.setChecked(False)
+                    knop.setStyleSheet(self._bestemming_knop_stijl(False, False))
+
+                self.geselecteerde_bestemmingen = []
+                self._rit_bestemmingen_start = []
+                self._rit_legs = []
+                self._rit_current_leg = 0
+                self._rit_loopt = False
+                self._rit_publish_scheduled = False
+                self._update_bestemming_knoppen()
+                self.bestemming_label.setText("Bestemming: —")
+
+    def _publish_leg(self, index):
+        """Publish the leg at index if trip is still active and index valid."""
+        # Reset scheduled flag
+        self._rit_publish_scheduled = False
+        if not self._rit_loopt:
+            return
+        if 0 <= index < len(self._rit_legs):
+            volgende = self._rit_legs[index]
+            print(f"[GUI] (delayed) Publiceer leg {index + 1}/{len(self._rit_legs)}: {volgende}")
+            self.mqtt.publiceer_navigatie(volgende)
 
     def _on_percentage_update(self, percentage):
         """Verwerkt een percentageupdate van de robot (R4)."""
@@ -360,7 +420,7 @@ class HMIVenster(QMainWindow):
         """
         kan_starten = (
             self.huidige_status == "wachtende"
-            and self.geselecteerde_bestemming is not None
+            and self.geselecteerde_bestemmingen is not None
         )
         self.start_knop.setEnabled(kan_starten)
 
@@ -386,7 +446,7 @@ class HMIVenster(QMainWindow):
         is_rijdend = self.huidige_status == "rijdende"
         for naam, data in self.bestemming_knoppen.items():
             knop = data["knop"]
-            is_geselecteerd = naam == self.geselecteerde_bestemming
+            is_geselecteerd = naam == self.geselecteerde_bestemmingen
             is_huidige_locatie = data["id"] == self.huidige_locatie_id
             uitgeschakeld = is_rijdend or is_huidige_locatie
             knop.setEnabled(not uitgeschakeld)
