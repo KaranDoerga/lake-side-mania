@@ -5,8 +5,9 @@ import time
 import json
 
 # ---------------- WIFI ----------------
-wifi_ssid     = "hbo-ict-iot"
-wifi_password = "wateenleukestudie!"
+# Staat in wifi_secrets.py (niet in git). Kopieer wifi_secrets.example.py
+# naar wifi_secrets.py en vul het wachtwoord in.
+from wifi_secrets import WIFI_SSID as wifi_ssid, WIFI_PASSWORD as wifi_password
 
 # ---------------- MQTT ----------------
 mqtt_broker_address = "mqtt.hbo-ict.net"

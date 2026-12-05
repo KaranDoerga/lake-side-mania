@@ -25,9 +25,9 @@ from umqtt.simple import MQTTClient
 # CONFIGURATIE — Pas aan naar jullie setup
 # =============================================================
 
-# WiFi instellingen (hbo-ict-iot netwerk op school)
-WIFI_SSID = "hbo-ict-iot"
-WIFI_PASSWORD = "wateenleukestudie!"  # Vul het wachtwoord in
+# WiFi instellingen staan in wifi_secrets.py (staat niet in git).
+# Kopieer wifi_secrets.example.py naar wifi_secrets.py en vul het wachtwoord in.
+from wifi_secrets import WIFI_SSID, WIFI_PASSWORD
 
 # MQTT instellingen
 MQTT_BROKER = "mqtt.hbo-ict.net"

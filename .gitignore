@@ -1,0 +1,6 @@
+# Wachtwoorden en lokale configuratie
+wifi_secrets.py
+
+# Python
+__pycache__/
+*.pyc
